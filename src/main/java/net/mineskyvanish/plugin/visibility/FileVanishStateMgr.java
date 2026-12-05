@@ -30,7 +30,7 @@ public class FileVanishStateMgr extends VanishStateMgr {
         if (hide)
             vanishedPlayerUUIDStrings.add(uuid.toString());
         else
-            vanishedPlayerUUIDStrings.remove(uuid.toString());
+            vanishedPlayerUUIDStrings.removeIf(uuid.toString()::equals);
         plugin.getPlayerData().set("InvisiblePlayers", vanishedPlayerUUIDStrings);
         if (hide)
             plugin.getPlayerData().set("PlayerData." + uuid + ".information.name", name);

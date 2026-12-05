@@ -191,5 +191,15 @@ MiscellaneousOptions:
     # Jogadores com a permissão 'msv.notify' devem ser notificados se a versão atual do MSV estiver desatualizada?
     NotifyAdmins: true
 
+############# Vanish em rede ################
+# Este jar roda no Lobby e no Survival. Ajuste ServerName em cada pasta
+# de servidor (lobby / survival) para bater com o velocity.toml.
+# SharedSecret tem que ser idêntico ao do MineSkyProxy e do AnarchyVanish.
+Network:
+  Enabled: true
+  ServerName: "lobby"
+  SharedSecret: "minesky-vanish-change-me"
+  SyncPermission: "mineskyvanish.use"
+
 ################# Não Alterar ###################
 ConfigVersion: 1.0.0

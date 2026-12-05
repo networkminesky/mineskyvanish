@@ -66,10 +66,7 @@ public class VisibilityChanger {
             for (Player onlinePlayer : Bukkit.getOnlinePlayers())
                 if (!plugin.hasPermissionToSee(onlinePlayer, player))
                     plugin.getVisibilityChanger().getHider().setHidden(player, onlinePlayer, true);
-            // fly check
-            if (config.getBoolean("InvisibilityFeatures.Fly.Enable")) {
-                player.setAllowFlight(true);
-            }
+            adjustFlight(player, true);
             // action bars
             if (plugin.getActionBarMgr() != null && config.getBoolean("MessageOptions.DisplayActionBar")) {
                 plugin.getActionBarMgr().addActionBar(player);
@@ -135,21 +132,44 @@ public class VisibilityChanger {
                 plugin.sendMessage(player, "OnReappear", player);
             else
                 plugin.sendMessage(player, "OnReappearCausedByOtherPlayer", player, showerName);
-            // fly
-            // remove fly if not spectator or creative and no perm
-            if (config.getBoolean("InvisibilityFeatures.Fly.DisableOnReappear")
-                    && !player.hasPermission("mineskyvanish.keepfly")
-                    && (player.getGameMode() == GameMode.SURVIVAL
-                    || player.getGameMode() == GameMode.ADVENTURE)
-                    && config.getBoolean("InvisibilityFeatures.Fly.Enable")) {
-                player.setAllowFlight(false);
-            }
+            adjustFlight(player, false);
             // call post event
             PostPlayerShowEvent e2 = new PostPlayerShowEvent(player, silent);
             plugin.getServer().getPluginManager().callEvent(e2);
         } catch (Exception e) {
             plugin.logException(e);
         }
+    }
+
+    public void adjustFlight(Player player, boolean vanished) {
+        if (player == null || !player.isOnline() || !config.getBoolean("InvisibilityFeatures.Fly.Enable")) {
+            return;
+        }
+        if (vanished) {
+            player.setAllowFlight(true);
+            if (player.getGameMode() != GameMode.SPECTATOR) {
+                player.setFlying(true);
+            }
+            return;
+        }
+        if (config.getBoolean("InvisibilityFeatures.Fly.DisableOnReappear")
+                && !player.hasPermission("mineskyvanish.keepfly")
+                && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE)) {
+            player.setFlying(false);
+            player.setAllowFlight(false);
+        }
+    }
+
+    public void refreshFlightLater(Player player, boolean vanished) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        player.getScheduler().runDelayed(plugin, task -> {
+            if (!player.isOnline() || plugin.getVanishStateMgr().isVanished(player.getUniqueId()) != vanished) {
+                return;
+            }
+            adjustFlight(player, vanished);
+        }, null, 2L);
     }
 
     public PlayerHider getHider() {

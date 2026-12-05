@@ -7,6 +7,8 @@ import net.mineskyvanish.plugin.config.ConfigMgr;
 import net.mineskyvanish.plugin.features.FeatureMgr;
 import net.mineskyvanish.plugin.hooks.PluginHookMgr;
 import net.mineskyvanish.plugin.listeners.*;
+import net.mineskyvanish.plugin.network.VanishFrames;
+import net.mineskyvanish.plugin.network.VanishSync;
 import net.mineskyvanish.plugin.utils.ExceptionLogger;
 import net.mineskyvanish.plugin.utils.VersionUtil;
 import net.mineskyvanish.plugin.visibility.ActionBarMgr;
@@ -57,6 +59,7 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
     private LayeredPermissionChecker layeredPermissionChecker;
     private PluginHookMgr pluginHookMgr;
     private Set<VanishPlayer> vanishPlayers = new HashSet<>();
+    private VanishSync vanishSync;
 
     @Override
     public void onEnable() {
@@ -77,6 +80,9 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
                 actionBarMgr = new ActionBarMgr(this);
             if (useProtocolLib && ServerListPacketListener.isEnabled(this))
                 ServerListPacketListener.register(this);
+            vanishSync = new VanishSync(this);
+            getServer().getMessenger().registerOutgoingPluginChannel(this, VanishFrames.CHANNEL);
+            getServer().getMessenger().registerIncomingPluginChannel(this, VanishFrames.CHANNEL, vanishSync);
             registerEvents();
             pluginHookMgr = new PluginHookMgr(this);
             featureMgr = new FeatureMgr(this);
@@ -99,6 +105,10 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
             if (featureMgr != null) featureMgr.disableFeatures();
             vanishPlayers.clear();
             VanishAPI.setPlugin(null);
+            if (vanishSync != null) {
+                getServer().getMessenger().unregisterOutgoingPluginChannel(this, VanishFrames.CHANNEL);
+                getServer().getMessenger().unregisterIncomingPluginChannel(this, VanishFrames.CHANNEL, vanishSync);
+            }
         } catch (Throwable e) {
             if (e instanceof ThreadDeath || e instanceof VirtualMachineError) throw e;
             if (!(e instanceof NoClassDefFoundError | e instanceof NoSuchMethodError)) {
@@ -149,6 +159,9 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
     private void registerEvents() {
         PluginManager pluginManager = getServer().getPluginManager();
         pluginManager.registerEvents(new GeneralListener(this), this);
+        if (vanishSync != null) {
+            pluginManager.registerEvents(vanishSync, this);
+        }
         pluginManager.registerEvents(new PlayerBlockModifyListener(this), this);
         pluginManager.registerEvents(new WorldChangeListener(this), this);
         if (versionUtil.isOneDotXOrHigher(10)) {
@@ -237,6 +250,10 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
 
     public int getLayeredPermissionLevel(CommandSender sender, String permission) {
         return layeredPermissionChecker.getLayeredPermissionLevel(sender, permission);
+    }
+
+    public VanishSync network() {
+        return vanishSync;
     }
 
     public FileConfiguration getSettings() {

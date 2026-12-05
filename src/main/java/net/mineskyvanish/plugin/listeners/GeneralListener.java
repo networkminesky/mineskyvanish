@@ -1,11 +1,10 @@
 package net.mineskyvanish.plugin.listeners;
 
-import net.minesky.gameplay.api.MineSkyAPI;
-import net.minesky.gameplay.api.locator.LocatorAPI;
 import net.mineskyvanish.api.vanish.events.PostPlayerHideEvent;
 import net.mineskyvanish.api.vanish.events.PostPlayerShowEvent;
 import net.mineskyvanish.plugin.MineSkyVanish;
 import net.mineskyvanish.plugin.VanishPlayer;
+import net.mineskyvanish.plugin.hooks.LocatorHook;
 import net.mineskyvanish.plugin.features.Broadcast;
 import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -17,6 +16,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.*;
 import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import net.kyori.adventure.text.Component; // Importação correta adicionada
 
@@ -26,10 +26,12 @@ public class GeneralListener implements Listener {
     private final MineSkyVanish plugin;
 
     private final FileConfiguration config;
+    private final LocatorHook locatorHook;
 
     public GeneralListener(MineSkyVanish plugin) {
         this.plugin = plugin;
         config = plugin.getSettings();
+        this.locatorHook = new LocatorHook();
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -152,12 +154,12 @@ public class GeneralListener implements Listener {
         Player p = e.getPlayer();
         if (p == null) return;
 
-        String msg = "§a[MSV] " + p.getName() + " ficou invisível.";
-
-        LocatorAPI api = MineSkyAPI.getLocator();
-        if(api != null) {
-            api.hidePlayerGlobally(p);
+        if (plugin.network() != null) {
+            plugin.network().publish(p, true);
         }
+
+        String msg = "§a[MSV] " + p.getName() + " ficou invisível.";
+        locatorHook.hide(p);
 
         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
             if (onlinePlayer.equals(p))
@@ -171,8 +173,11 @@ public class GeneralListener implements Listener {
         Player p = e.getPlayer();
         if (p == null) return;
 
-        LocatorAPI api = LocatorAPI.get();
-        api.showPlayerGlobally(p);
+        locatorHook.show(p);
+
+        if (plugin.network() != null) {
+            plugin.network().publish(p, false);
+        }
 
         String msg = "§a[MSV] " + p.getName() + " reapareceu.";
 
@@ -180,6 +185,13 @@ public class GeneralListener implements Listener {
             if (onlinePlayer.equals(p))
                 continue;
             if (onlinePlayer.hasPermission("mineskyvanish.see")) onlinePlayer.sendMessage(msg);
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (plugin.network() != null) {
+            plugin.network().requestConfirmation(event.getPlayer());
         }
     }
 }

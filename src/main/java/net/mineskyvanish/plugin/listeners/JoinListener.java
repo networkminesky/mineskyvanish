@@ -31,15 +31,18 @@ public class JoinListener implements EventExecutor, Listener {
                             && !plugin.hasPermissionToSee(p, onlinePlayer))
                         plugin.getVisibilityChanger().getHider().setHidden(onlinePlayer, p, true);
                 // vanished:
-                if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
+                if (locallyVanished(p)) {
                     // hide self
                     for (Player onlinePlayer : Bukkit.getOnlinePlayers())
                         if (!plugin.hasPermissionToSee(onlinePlayer, p))
                             plugin.getVisibilityChanger().getHider().setHidden(p, onlinePlayer, true);
                     // Join message
-                    if (plugin.getSettings().getBoolean("MessageOptions.HideRealJoinQuitMessages")) {
+                    boolean networkSwitch = plugin.network() != null && plugin.network().consumeSwitch(p.getUniqueId());
+                    if (plugin.getSettings().getBoolean("MessageOptions.HideRealJoinQuitMessages") || networkSwitch) {
                         e.setJoinMessage(null);
-                        Broadcast.announceSilentJoin(p, plugin);
+                        if (!networkSwitch) {
+                            Broadcast.announceSilentJoin(p, plugin);
+                        }
                     }
                     // reminding message
                     if (plugin.getSettings().getBoolean("MessageOptions.RemindVanishedOnJoin")) {
@@ -52,10 +55,7 @@ public class JoinListener implements EventExecutor, Listener {
                     }
                     // sleep state
                     p.setSleepingIgnored(true);
-                    // adjust fly
-                    if (plugin.getSettings().getBoolean("InvisibilityFeatures.Fly.Enable")) {
-                        p.setAllowFlight(true);
-                    }
+                    plugin.getVisibilityChanger().refreshFlightLater(p, true);
                     // metadata
                     p.setMetadata("vanished", new FixedMetadataValue(plugin, true));
                 } else {
@@ -81,5 +81,16 @@ public class JoinListener implements EventExecutor, Listener {
         } catch (Exception er) {
             plugin.logException(er);
         }
+    }
+
+    private boolean locallyVanished(Player player) {
+        Boolean known = plugin.network() == null ? null : plugin.network().knownState(player.getUniqueId());
+        if (Boolean.FALSE.equals(known)) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(known)) {
+            return player.hasPermission("mineskyvanish.use");
+        }
+        return plugin.getVanishStateMgr().isVanished(player.getUniqueId());
     }
 }

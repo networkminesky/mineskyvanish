@@ -43,9 +43,12 @@ public class QuitListener implements EventExecutor, Listener {
                             noMsg = true;
                     }
                     // check remove-quit-msg option
-                    if (!noMsg && config.getBoolean("MessageOptions.HideRealJoinQuitMessages")) {
+                    boolean networkSwitch = plugin.network() != null && plugin.network().consumeSwitch(p.getUniqueId());
+                    if (!noMsg && (config.getBoolean("MessageOptions.HideRealJoinQuitMessages") || networkSwitch)) {
                         e.setQuitMessage(null);
-                        Broadcast.announceSilentQuit(p, plugin);
+                        if (!networkSwitch) {
+                            Broadcast.announceSilentQuit(p, plugin);
+                        }
                     }
                 }
                 // remove VanishPlayer
