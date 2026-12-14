@@ -6,6 +6,7 @@ import org.bukkit.ChatColor;
 import org.bukkit.configuration.file.FileConfiguration;
 
 import java.util.Collections;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 
 import static net.mineskyvanish.plugin.MineSkyVanish.NON_REQUIRED_MESSAGES_UPDATES;
@@ -15,6 +16,8 @@ public class ConfigMgr {
 
     private final MineSkyVanish plugin;
     private final FileMgr fileMgr;
+    /** Serializa toda leitura/escrita/mutacao do data.yml (debounce async x comandos). */
+    private final Object ioLock = new Object();
     private boolean settingsUpdateRequired, messagesUpdateRequired;
     private FileConfiguration settings, messages, playerData;
     private ConfigurableFile messagesFile, settingsFile;
@@ -43,6 +46,42 @@ public class ConfigMgr {
         checkFilesForLeftOvers();
     }
 
+    /**
+     * Recarrega config.yml, messages.yml e data.yml em memoria (sem recriar o plugin).
+     */
+    public void reload() {
+        synchronized (ioLock) {
+            settingsFile.reload();
+            messagesFile.reload();
+            playerDataFile.reload();
+            settings = settingsFile.getConfig();
+            messages = messagesFile.getConfig();
+            playerData = playerDataFile.getConfig();
+            playerData.addDefault("InvisiblePlayers", Collections.emptyList());
+        }
+        checkFilesForLeftOvers();
+    }
+
+    /**
+     * Mutacao + save sincrono do data.yml sob o ioLock (comandos).
+     */
+    public void mutatePlayerData(Consumer<FileConfiguration> mutator) {
+        synchronized (ioLock) {
+            mutator.accept(playerData);
+            playerDataFile.save();
+        }
+    }
+
+    /**
+     * Mutacao + save atomico do data.yml sob o ioLock (writer assincrono do vanish).
+     */
+    public void mutatePlayerDataAtomic(Consumer<FileConfiguration> mutator) {
+        synchronized (ioLock) {
+            mutator.accept(playerData);
+            playerDataFile.saveAtomic();
+        }
+    }
+
     public void checkFilesForLeftOvers() {
         try {
             String currentSettingsVersion = settings.getString("ConfigVersion");
@@ -59,12 +98,12 @@ public class ConfigMgr {
                 boolean isDismissed = playerData.getBoolean("PlayerData.CONSOLE.dismissed."
                         + currentVersion.replace(".", "_"), false);
                 if (!isDismissed) plugin.log(Level.WARNING, "At least one config file is outdated, " +
-                        "it's recommended to regenerate it using '/msv recreatefiles'");
+                        "it's recommended to regenerate it using '/ab recreatefiles'");
             }
             if (currentSettingsVersion.startsWith("1.5.") || currentSettingsVersion.startsWith("1.4.")) {
                 Bukkit.getConsoleSender().sendMessage(ChatColor.YELLOW + "You have a very outdated " +
-                        "config file, your settings will not work until you regenerate your MSV-files " +
-                        "using /msv recreatefiles");
+                        "config file, your settings will not work until you regenerate your AV-files " +
+                        "using /av recreatefiles");
             }
         } catch (Exception e) {
             plugin.logException(e);

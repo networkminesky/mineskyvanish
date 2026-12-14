@@ -1,9 +1,8 @@
 package net.mineskyvanish.plugin.visibility;
 
+import net.mineskyvanish.plugin.MineSkyVanish;
 import com.destroystokyo.paper.event.server.PaperServerListPingEvent;
 import com.destroystokyo.paper.profile.PlayerProfile;
-import net.mineskyvanish.plugin.MineSkyVanish;
-import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -37,7 +36,8 @@ public class PaperServerPingListener implements Listener {
 
             Collection<UUID> onlineVanishedPlayers = plugin.getVanishStateMgr().getOnlineVanishedPlayers();
             int vanishedPlayersCount = onlineVanishedPlayers.size();
-            int playerCount = Bukkit.getOnlinePlayers().size();
+            // Contagem do cache (Join/Quit), sem tocar em Bukkit.getOnlinePlayers() na thread de ping.
+            int playerCount = plugin.getVanishStateMgr().getOnlineCount();
 
             if (adjustAmount) {
                 e.setNumPlayers(Math.max(0, playerCount - vanishedPlayersCount));

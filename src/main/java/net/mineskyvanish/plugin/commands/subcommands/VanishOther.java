@@ -85,9 +85,15 @@ public class VanishOther extends SubCommand {
             } else {
                 if (hide) {
                     plugin.getVanishStateMgr().setVanishedState(uuid, name, true, sender.getName());
+                    if (plugin.network() != null) {
+                        plugin.network().publishOfflineState(uuid, name, true);
+                    }
                     plugin.sendMessage(sender, "HideOtherMessage", sender, name);
                 } else {
                     plugin.getVanishStateMgr().setVanishedState(uuid, name, false, sender.getName());
+                    if (plugin.network() != null) {
+                        plugin.network().publishOfflineState(uuid, name, false);
+                    }
                     plugin.sendMessage(sender, "ShowOtherMessage", sender, name);
                 }
             }

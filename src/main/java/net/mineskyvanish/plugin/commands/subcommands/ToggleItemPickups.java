@@ -24,11 +24,13 @@ public class ToggleItemPickups extends SubCommand {
     }
 
     private boolean toggleState(VanishPlayer vp) {
-        boolean hasEnabled = plugin.getPlayerData().getBoolean("PlayerData."
-                + vp.getPlayerUUID() + ".itemPickUps");
-        plugin.getPlayerData().set("PlayerData." + vp.getPlayerUUID() + ".itemPickUps", !hasEnabled);
-        vp.setItemPickUps(!hasEnabled);
-        plugin.getConfigMgr().getPlayerDataFile().save();
-        return !hasEnabled;
+        final boolean[] newState = {false};
+        plugin.getConfigMgr().mutatePlayerData(data -> {
+            boolean hasEnabled = data.getBoolean("PlayerData." + vp.getPlayerUUID() + ".itemPickUps");
+            newState[0] = !hasEnabled;
+            data.set("PlayerData." + vp.getPlayerUUID() + ".itemPickUps", !hasEnabled);
+        });
+        vp.setItemPickUps(newState[0]);
+        return newState[0];
     }
 }

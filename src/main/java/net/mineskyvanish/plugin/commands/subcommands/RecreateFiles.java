@@ -83,15 +83,16 @@ public class RecreateFiles extends SubCommand {
                 // update update-information
                 plugin.getConfigMgr().checkFilesForLeftOvers();
             } else if (args[1].equalsIgnoreCase("dismiss")) {
-                String currentVersion = plugin.getDescription().getVersion();
-                boolean isDismissed =
-                        plugin.getPlayerData().getBoolean("PlayerData." + (p instanceof Player ? ((Player) p)
-                                .getUniqueId()
-                                .toString() : "CONSOLE") + ".dismissed." + currentVersion.replace(".", "_"), false);
-                plugin.getPlayerData().set("PlayerData." + (p instanceof Player ? ((Player) p).getUniqueId().toString()
-                        : "CONSOLE") + ".dismissed." + currentVersion.replace(".", "_"), !isDismissed);
-                plugin.getConfigMgr().getPlayerDataFile().save();
-                if (!isDismissed)
+                final String currentVersion = plugin.getDescription().getVersion();
+                final String playerKey = p instanceof Player
+                        ? ((Player) p).getUniqueId().toString() : "CONSOLE";
+                final String path = "PlayerData." + playerKey + ".dismissed." + currentVersion.replace(".", "_");
+                final boolean[] wasDismissed = {false};
+                plugin.getConfigMgr().mutatePlayerData(data -> {
+                    wasDismissed[0] = data.getBoolean(path, false);
+                    data.set(path, !wasDismissed[0]);
+                });
+                if (!wasDismissed[0])
                     plugin.sendMessage(p, "DismissedRecreationWarning", p);
                 else
                     plugin.sendMessage(p, "UndismissedRecreationWarning", p);

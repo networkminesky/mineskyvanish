@@ -9,7 +9,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.EventExecutor;
-import org.bukkit.scheduler.BukkitRunnable;
 
 public class JoinListener implements EventExecutor, Listener {
 
@@ -25,6 +24,7 @@ public class JoinListener implements EventExecutor, Listener {
             if (event instanceof PlayerJoinEvent) {
                 PlayerJoinEvent e = (PlayerJoinEvent) event;
                 final Player p = e.getPlayer();
+                plugin.getVanishStateMgr().markOnline(p.getUniqueId());
                 // hide others
                 for (Player onlinePlayer : Bukkit.getOnlinePlayers())
                     if (plugin.getVanishStateMgr().isVanished(onlinePlayer.getUniqueId())

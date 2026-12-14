@@ -1,6 +1,5 @@
 package net.mineskyvanish.plugin;
 
-import com.comphenix.protocol.ProtocolLibrary;
 import net.mineskyvanish.api.vanish.VanishAPI;
 import net.mineskyvanish.plugin.commands.VanishCommand;
 import net.mineskyvanish.plugin.config.ConfigMgr;
@@ -23,15 +22,15 @@ import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
-import org.bukkit.event.HandlerList;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 
 public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
@@ -58,16 +57,13 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
     private LoginListener loginListener;
     private LayeredPermissionChecker layeredPermissionChecker;
     private PluginHookMgr pluginHookMgr;
-    private Set<VanishPlayer> vanishPlayers = new HashSet<>();
+    private Set<VanishPlayer> vanishPlayers = ConcurrentHashMap.newKeySet();
     private VanishSync vanishSync;
 
     @Override
     public void onEnable() {
         try {
             useProtocolLib = getServer().getPluginManager().isPluginEnabled("ProtocolLib");
-            if (!useProtocolLib) log(Level.INFO,
-                    "Please install ProtocolLib to be able to use all MineSkyVanish features: " +
-                            "https://www.spigotmc.org/resources/protocollib.1997/");
             configMgr = new ConfigMgr(this);
             configMgr.prepareFiles();
             placeholderConverter = new PlaceholderConverter(this);
@@ -76,9 +72,9 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
             versionUtil = new VersionUtil(this);
             vanishStateMgr = new FileVanishStateMgr(this);
             visibilityChanger = new VisibilityChanger(new PreventionHider(this), this);
-            if (versionUtil.isOneDotXOrHigher(8) && useProtocolLib)
+            if (versionUtil.isOneDotXOrHigher(8))
                 actionBarMgr = new ActionBarMgr(this);
-            if (useProtocolLib && ServerListPacketListener.isEnabled(this))
+            if (ServerListPacketListener.isEnabled(this))
                 ServerListPacketListener.register(this);
             vanishSync = new VanishSync(this);
             getServer().getMessenger().registerOutgoingPluginChannel(this, VanishFrames.CHANNEL);
@@ -88,7 +84,7 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
             featureMgr = new FeatureMgr(this);
             featureMgr.enableFeatures();
             if (!Bukkit.getOnlinePlayers().isEmpty())
-                onReload();
+                applyOnlineState();
         } catch (Exception e) {
             logException(e);
         }
@@ -102,6 +98,10 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
     @Override
     public void onDisable() {
         try {
+            if (vanishStateMgr != null) vanishStateMgr.flushSync();
+            if (actionBarMgr != null) actionBarMgr.stopTask();
+            if (visibilityChanger != null) visibilityChanger.getHider().shutdown();
+            if (vanishSync != null) vanishSync.shutdown();
             if (featureMgr != null) featureMgr.disableFeatures();
             vanishPlayers.clear();
             VanishAPI.setPlugin(null);
@@ -117,8 +117,13 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
         }
     }
 
-    private void onReload() {
+    /**
+     * Aplica o estado atual (vanish/action bar) aos jogadores online. Nao registra
+     * eventos nem recria listeners; usado no enable e no reload.
+     */
+    private void applyOnlineState() {
         for (Player player : Bukkit.getOnlinePlayers()) {
+            vanishStateMgr.markOnline(player.getUniqueId());
             boolean itemPickUps = getPlayerData().getBoolean(
                     "PlayerData." + player.getUniqueId() + ".itemPickUps",
                     getSettings().getBoolean("InvisibilityFeatures.DefaultPickUpItemsOption"));
@@ -136,13 +141,18 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
         }
     }
 
+    /**
+     * Reload nao destrutivo: nao chama onDisable/onEnable nem unregisterAll. Cancela apenas
+     * as tasks proprias, recarrega os arquivos e reinicia features/handshake de rede.
+     */
     public void reload() {
-        getServer().getAsyncScheduler().cancelTasks(this);
-        HandlerList.unregisterAll(this);
-        if (useProtocolLib)
-            ProtocolLibrary.getProtocolManager().removePacketListeners(this);
-        onDisable();
-        onEnable();
+        // Grava o debounce pendente ANTES de reler o data.yml do disco.
+        if (vanishStateMgr != null) vanishStateMgr.flushPending();
+        if (actionBarMgr != null) actionBarMgr.stopTask();
+        if (configMgr != null) configMgr.reload();
+        if (featureMgr != null) featureMgr.reloadFeatures();
+        if (vanishSync != null) vanishSync.reload();
+        applyOnlineState();
     }
 
     @Override
@@ -223,6 +233,16 @@ public class MineSkyVanish extends JavaPlugin implements MineSkyVanishPlugin {
 
     public void removeVanishPlayer(VanishPlayer vanishPlayer) {
         vanishPlayers.remove(vanishPlayer);
+    }
+
+    /**
+     * Remove por UUID sem criar um objeto novo (evita o getVanishPlayer do QuitListener).
+     */
+    public void removeVanishPlayer(UUID uuid) {
+        if (uuid == null) {
+            return;
+        }
+        vanishPlayers.removeIf(vanishPlayer -> vanishPlayer.getPlayerUUID().equals(uuid));
     }
 
     public void sendMessage(CommandSender p, String messagesYmlPath, Object... additionalPlayerInfo) {

@@ -6,8 +6,8 @@ import net.mineskyvanish.plugin.MineSkyVanish;
 import net.mineskyvanish.plugin.VanishPlayer;
 import net.mineskyvanish.plugin.hooks.LocatorHook;
 import net.mineskyvanish.plugin.features.Broadcast;
+import net.mineskyvanish.plugin.utils.FoliaUtil;
 import org.bukkit.Bukkit;
-import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -18,6 +18,7 @@ import org.bukkit.event.player.PlayerAdvancementDoneEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import net.kyori.adventure.text.Component; // Importação correta adicionada
 
 
@@ -25,12 +26,10 @@ public class GeneralListener implements Listener {
 
     private final MineSkyVanish plugin;
 
-    private final FileConfiguration config;
     private final LocatorHook locatorHook;
 
     public GeneralListener(MineSkyVanish plugin) {
         this.plugin = plugin;
-        config = plugin.getSettings();
         this.locatorHook = new LocatorHook();
     }
 
@@ -41,7 +40,7 @@ public class GeneralListener implements Listener {
             if (e.getEntity() == null) return;
             Player p = (Player) e.getDamager();
             if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
-                if (config.getBoolean("RestrictiveOptions.PreventHittingEntities")
+                if (plugin.getSettings().getBoolean("RestrictiveOptions.PreventHittingEntities")
                         && !p.hasPermission("mineskyvanish.damageentities") && !p.hasPermission("mineskyvanish.damage")) {
                     plugin.sendMessage(p, "EntityHitDenied", p);
                     e.setCancelled(true);
@@ -70,7 +69,7 @@ public class GeneralListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onFoodLevelChange(FoodLevelChangeEvent e) {
         try {
-            if (e.getEntity() instanceof Player && config.getBoolean("InvisibilityFeatures.DisableHunger")) {
+            if (e.getEntity() instanceof Player && plugin.getSettings().getBoolean("InvisibilityFeatures.DisableHunger")) {
                 Player p = (Player) e.getEntity();
                 if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())
                         && e.getFoodLevel() <= p.getFoodLevel())
@@ -86,7 +85,7 @@ public class GeneralListener implements Listener {
         try {
             if (!(e.getEntity() instanceof Player)) return;
             Player p = (Player) e.getEntity();
-            if (!config.getBoolean("InvisibilityFeatures.DisableDamage")) return;
+            if (!plugin.getSettings().getBoolean("InvisibilityFeatures.DisableDamage")) return;
             if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
                 e.setCancelled(true);
             }
@@ -99,7 +98,7 @@ public class GeneralListener implements Listener {
     public void onTarget(EntityTargetEvent e) {
         try {
             if (!(e.getTarget() instanceof Player)) return;
-            if (!config.getBoolean("InvisibilityFeatures.DisableMobTarget")) return;
+            if (!plugin.getSettings().getBoolean("InvisibilityFeatures.DisableMobTarget")) return;
             Player p = (Player) e.getTarget();
             if (plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
                 e.setCancelled(true);
@@ -120,6 +119,21 @@ public class GeneralListener implements Listener {
                     && !e.getPlayer().hasPermission("mineskyvanish.modifyowninv")) {
                 e.setCancelled(true);
             }
+        } catch (Exception er) {
+            plugin.logException(er);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent e) {
+        try {
+            Player p = e.getPlayer();
+            if (!plugin.getVanishStateMgr().isVanished(p.getUniqueId())) {
+                return;
+            }
+            // O respawn recria o tracker do cliente; reaplica o hide 1 tick depois.
+            p.getScheduler().runDelayed(plugin,
+                    task -> plugin.getVisibilityChanger().reapplyHidden(p), null, 1L);
         } catch (Exception er) {
             plugin.logException(er);
         }
@@ -164,7 +178,8 @@ public class GeneralListener implements Listener {
         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
             if (onlinePlayer.equals(p))
                 continue;
-            if (onlinePlayer.hasPermission("mineskyvanish.see")) onlinePlayer.sendMessage(msg);
+            if (onlinePlayer.hasPermission("mineskyvanish.see"))
+                FoliaUtil.runFor(onlinePlayer, plugin, () -> onlinePlayer.sendMessage(msg));
         }
     }
 
@@ -184,7 +199,8 @@ public class GeneralListener implements Listener {
         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
             if (onlinePlayer.equals(p))
                 continue;
-            if (onlinePlayer.hasPermission("mineskyvanish.see")) onlinePlayer.sendMessage(msg);
+            if (onlinePlayer.hasPermission("mineskyvanish.see"))
+                FoliaUtil.runFor(onlinePlayer, plugin, () -> onlinePlayer.sendMessage(msg));
         }
     }
 

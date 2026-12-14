@@ -9,7 +9,6 @@ load: POSTWORLD
 folia-supported: true
 
 softdepend:
-  - ProtocolLib
   - Essentials
   - PlaceholderAPI
   - Vault

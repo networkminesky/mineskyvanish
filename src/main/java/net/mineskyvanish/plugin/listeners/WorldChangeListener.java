@@ -27,7 +27,11 @@ public class WorldChangeListener implements Listener {
                     || plugin.getSettings().getBoolean("VanishStateFeatures.CheckPermissionOnWorldChange")
                     && !CommandAction.VANISH_SELF.checkPermission(p, plugin)) {
                 plugin.getVisibilityChanger().showPlayer(p);
+                return;
             }
+            // Continua vanished: o cliente recria o tracker na nova dimensao/world.
+            p.getScheduler().runDelayed(plugin,
+                    task -> plugin.getVisibilityChanger().reapplyHidden(p), null, 1L);
         } catch (Exception er) {
             plugin.logException(er);
         }

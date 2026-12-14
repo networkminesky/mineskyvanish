@@ -197,9 +197,13 @@ MiscellaneousOptions:
 # SharedSecret tem que ser idêntico ao do MineSkyProxy e do AnarchyVanish.
 Network:
   Enabled: true
+  # PRECISA ser exatamente o nome deste servidor no velocity.toml (lobby / survival).
   ServerName: "lobby"
   SharedSecret: "minesky-vanish-change-me"
   SyncPermission: "mineskyvanish.use"
+  # Loga 1 linha INFO por frame de vanish. Deixe false em producao;
+  # rejeicoes de HMAC/nonce continuam em WARNING (com rate-limit).
+  Debug: false
 
 ################# Não Alterar ###################
 ConfigVersion: 1.0.0

@@ -10,8 +10,7 @@ import java.util.*;
 
 public class FeatureMgr {
 
-    private static final Requirement<FeatureInfo> protocolLibInstalled = featureInfo -> Bukkit.getPluginManager().isPluginEnabled("ProtocolLib"),
-            oneDotEightOrHigher = featureInfo -> featureInfo.getPlugin().getVersionUtil().isOneDotXOrHigher(8),
+    private static final Requirement<FeatureInfo> oneDotEightOrHigher = featureInfo -> featureInfo.getPlugin().getVersionUtil().isOneDotXOrHigher(8),
             oneDotSeventeenOrHigher = featureInfo -> featureInfo.getPlugin().getVersionUtil().isOneDotXOrHigher(17),
             supportedServer = featureInfo -> Bukkit.getServer().getName().equals("Paper") || Bukkit.getServer().getName().equals("Purpur");
     private final Map<String, FeatureInfo> registeredFeatures = new HashMap<>();
@@ -21,11 +20,9 @@ public class FeatureMgr {
     public FeatureMgr(MineSkyVanish plugin) {
         this.plugin = plugin;
         registeredFeatures.put("SilentOpenChest", new FeatureInfo(SilentOpenChest.class, plugin,
-                Arrays.asList(protocolLibInstalled, oneDotEightOrHigher)));
+                Collections.singletonList(oneDotEightOrHigher)));
         registeredFeatures.put("NightVision", new FeatureInfo(NightVision.class, plugin,
-                Arrays.asList(protocolLibInstalled, oneDotEightOrHigher)));
-        registeredFeatures.put("VanishIndication", new FeatureInfo(VanishIndication.class, plugin,
-                Arrays.asList(protocolLibInstalled, oneDotEightOrHigher)));
+                Collections.singletonList(oneDotEightOrHigher)));
         registeredFeatures.put("Broadcast", new FeatureInfo(Broadcast.class, plugin));
         registeredFeatures.put("NoSculkSensorDetection", new FeatureInfo(NoSculkSensorDetection.class, plugin,
                 Collections.singletonList(oneDotSeventeenOrHigher)));
@@ -69,6 +66,15 @@ public class FeatureMgr {
             HandlerList.unregisterAll(feature);
         }
         activeFeatures.clear();
+    }
+
+    /**
+     * Reload de config: reinicia apenas as features (e suas tasks), sem recriar listeners
+     * ou objetos do plugin. As features leem {@code plugin.getSettings()} dinamicamente.
+     */
+    public void reloadFeatures() {
+        disableFeatures();
+        enableFeatures();
     }
 
     public <T extends Feature> T getFeature(Class<T> featureClass) {

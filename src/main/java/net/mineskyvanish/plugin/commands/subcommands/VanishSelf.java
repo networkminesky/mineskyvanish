@@ -27,6 +27,8 @@ public class VanishSelf extends SubCommand {
                         || args[0].equalsIgnoreCase("reappear")
                         || args[0].equalsIgnoreCase("disable")) {
                     if (!isVanished(p.getUniqueId())) {
+                        // Auto-cura: data.yml/cache podem divergir do cliente (jogador invisivel sem estado).
+                        plugin.getVisibilityChanger().showPlayer(p, null, true);
                         plugin.sendMessage(p, "NotVanishedError", p);
                         return;
                     }

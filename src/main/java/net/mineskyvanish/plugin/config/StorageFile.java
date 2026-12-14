@@ -6,6 +6,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 public class StorageFile implements PluginFile<FileConfiguration> {
 
@@ -43,11 +46,32 @@ public class StorageFile implements PluginFile<FileConfiguration> {
     }
 
     @Override
-    public void save() {
+    public synchronized void save() {
         try {
             config.save(file);
         } catch (IOException e) {
-            e.printStackTrace();
+            plugin.logException(e);
+        }
+    }
+
+    /**
+     * Escrita segura: grava em arquivo temporario e troca de forma atomica quando o
+     * filesystem suporta, evitando data.yml truncado em crash.
+     */
+    public synchronized void saveAtomic() {
+        File temp = new File(file.getParentFile(), file.getName() + ".tmp");
+        try {
+            config.save(temp);
+            try {
+                Files.move(temp.toPath(), file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException notAtomic) {
+                Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            plugin.logException(e);
+            // ultimo recurso: grava direto no destino
+            save();
         }
     }
 }

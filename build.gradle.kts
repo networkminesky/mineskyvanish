@@ -24,7 +24,6 @@ dependencies {
     }
     compileOnly("io.papermc.paper:paper-api:26.1.2.build.+")
     compileOnly("me.clip:placeholderapi:2.12.3")
-    compileOnly("net.dmulloy2:ProtocolLib:5.4.0")
     compileOnly("com.github.Jikoo:OpenInv:5.1.12")
 
     compileOnly("com.github.networkminesky:mineskygameplay:1.1.0-BETA")

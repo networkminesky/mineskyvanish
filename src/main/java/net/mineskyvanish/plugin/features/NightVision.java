@@ -1,9 +1,9 @@
 package net.mineskyvanish.plugin.features;
 
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.mineskyvanish.plugin.MineSkyVanish;
 import net.mineskyvanish.api.vanish.events.PlayerHideEvent;
 import net.mineskyvanish.api.vanish.events.PlayerShowEvent;
-import net.mineskyvanish.plugin.MineSkyVanish;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -15,7 +15,6 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -25,6 +24,7 @@ public class NightVision extends Feature implements Runnable {
     public static final int INFINITE_POTION_EFFECT_LENGTH = 32767;
 
     private final Map<UUID, PotionEffect> playerPreviousPotionEffectMap = new ConcurrentHashMap<>();
+    private volatile ScheduledTask task;
 
     public NightVision(MineSkyVanish plugin) {
         super(plugin);
@@ -32,7 +32,16 @@ public class NightVision extends Feature implements Runnable {
 
     @Override
     public void onEnable() {
-        Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, scheduledTask -> run(), 20 * 60 * 2, 20 * 60 * 2);
+        task = Bukkit.getGlobalRegionScheduler().runAtFixedRate(plugin, scheduledTask -> run(), 20 * 60 * 2, 20 * 60 * 2);
+    }
+
+    @Override
+    public void onDisable() {
+        ScheduledTask current = task;
+        if (current != null) {
+            current.cancel();
+        }
+        task = null;
     }
 
     @Override
@@ -76,7 +85,9 @@ public class NightVision extends Feature implements Runnable {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Player p = e.getPlayer();
-        if (!plugin.getVanishStateMgr().isVanished(p.getUniqueId()))
+        boolean vanished = plugin.getVanishStateMgr().isVanished(p.getUniqueId());
+        playerPreviousPotionEffectMap.remove(p.getUniqueId());
+        if (!vanished)
             return;
         sendRemovePotionEffect(p);
     }

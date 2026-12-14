@@ -98,7 +98,7 @@ public class PlaceholderAPIHook extends PluginHook {
                 }
                 if (id.equalsIgnoreCase("playercount")
                         || id.equalsIgnoreCase("onlineplayers")) {
-                    int playercount = Bukkit.getOnlinePlayers().size();
+                    int playercount = mineSkyVanish.getVanishStateMgr().getOnlineCount();
                     for (UUID uuid : mineSkyVanish.getVanishStateMgr()
                             .getOnlineVanishedPlayers()) {
                         Player onlineVanished = Bukkit.getPlayer(uuid);

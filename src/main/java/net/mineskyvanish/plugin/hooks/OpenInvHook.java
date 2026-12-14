@@ -1,6 +1,5 @@
 package net.mineskyvanish.plugin.hooks;
 
-import com.lishid.openinv.IOpenInv;
 import net.mineskyvanish.api.vanish.events.PlayerShowEvent;
 import net.mineskyvanish.api.vanish.events.PostPlayerHideEvent;
 import net.mineskyvanish.plugin.MineSkyVanish;
@@ -10,37 +9,53 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.HashSet;
+import java.lang.reflect.Method;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class OpenInvHook extends PluginHook {
 
     private boolean errorLogged = false;
-
-    private final Set<UUID> alreadyHiddenBeforeVanishing = new HashSet<>();
+    private final Set<UUID> alreadyHiddenBeforeVanishing = ConcurrentHashMap.newKeySet();
 
     public OpenInvHook(MineSkyVanish mineSkyVanish) {
         super(mineSkyVanish);
+    }
+
+    private boolean getSilentContainerStatus(Player player) {
+        if (plugin == null) return false;
+        try {
+            Method method = plugin.getClass().getMethod("getSilentContainerStatus", Player.class);
+            return (boolean) method.invoke(plugin, player);
+        } catch (Exception e) {
+            logError(e);
+            return false;
+        }
+    }
+
+    private void setSilentContainerStatus(Player player, boolean status) {
+        if (plugin == null) return;
+        try {
+            Method method = plugin.getClass().getMethod("setSilentContainerStatus", Player.class, boolean.class);
+            method.invoke(plugin, player, status);
+        } catch (Exception e) {
+            logError(e);
+        }
     }
 
     @EventHandler
     public void onVanish(PostPlayerHideEvent e) {
         try {
             Player p = e.getPlayer();
-            IOpenInv openInv = (IOpenInv) plugin;
-
-            if (openInv.getSilentContainerStatus(p)) {
+            if (getSilentContainerStatus(p)) {
                 alreadyHiddenBeforeVanishing.add(p.getUniqueId());
             } else {
                 if (!p.hasPermission("mineskyvanish.silentchest")) return;
-                openInv.setSilentContainerStatus(p, true);
+                setSilentContainerStatus(p, true);
             }
-        } catch (Exception | NoSuchMethodError | NoClassDefFoundError er) {
-            if (!errorLogged) {
-                mineSkyVanish.logException(er);
-                errorLogged = true;
-            }
+        } catch (Exception er) {
+            logError(er);
         }
     }
 
@@ -48,16 +63,11 @@ public class OpenInvHook extends PluginHook {
     public void onReappear(PlayerShowEvent e) {
         try {
             Player p = e.getPlayer();
-            IOpenInv openInv = (IOpenInv) plugin;
-
             if (!alreadyHiddenBeforeVanishing.remove(p.getUniqueId())) {
-                openInv.setSilentContainerStatus(p, false);
+                setSilentContainerStatus(p, false);
             }
-        } catch (Exception | NoSuchMethodError | NoClassDefFoundError er) {
-            if (!errorLogged) {
-                mineSkyVanish.logException(er);
-                errorLogged = true;
-            }
+        } catch (Exception er) {
+            logError(er);
         }
     }
 
@@ -65,21 +75,16 @@ public class OpenInvHook extends PluginHook {
     public void onJoin(PlayerJoinEvent e) {
         try {
             Player p = e.getPlayer();
-            IOpenInv openInv = (IOpenInv) plugin;
-
             if (mineSkyVanish.getVanishStateMgr().isVanished(p.getUniqueId())) {
-                if (openInv.getSilentContainerStatus(p)) {
+                if (getSilentContainerStatus(p)) {
                     alreadyHiddenBeforeVanishing.add(p.getUniqueId());
                 } else {
                     if (!p.hasPermission("mineskyvanish.silentchest")) return;
-                    openInv.setSilentContainerStatus(p, true);
+                    setSilentContainerStatus(p, true);
                 }
             }
-        } catch (Exception | NoSuchMethodError | NoClassDefFoundError er) {
-            if (!errorLogged) {
-                mineSkyVanish.logException(er);
-                errorLogged = true;
-            }
+        } catch (Exception er) {
+            logError(er);
         }
     }
 
@@ -87,32 +92,37 @@ public class OpenInvHook extends PluginHook {
     public void onQuit(PlayerQuitEvent e) {
         try {
             Player p = e.getPlayer();
-            IOpenInv openInv = (IOpenInv) plugin;
-
-            if (mineSkyVanish.getVanishStateMgr().isVanished(p.getUniqueId())) {
-                if (!alreadyHiddenBeforeVanishing.remove(p.getUniqueId())) {
-                    openInv.setSilentContainerStatus(p, false);
-                }
+            boolean preHidden = alreadyHiddenBeforeVanishing.remove(p.getUniqueId());
+            if (mineSkyVanish.getVanishStateMgr().isVanished(p.getUniqueId()) && !preHidden) {
+                setSilentContainerStatus(p, false);
             }
-        } catch (Exception | NoSuchMethodError | NoClassDefFoundError er) {
-            if (!errorLogged) {
-                mineSkyVanish.logException(er);
-                errorLogged = true;
-            }
+        } catch (Exception er) {
+            logError(er);
         }
     }
 
     public boolean openPlayerInventory(Player vanished, Player target) {
-        IOpenInv openInv = (IOpenInv) plugin;
+        if (plugin == null) return false;
         try {
-            openInv.openInventory(vanished, openInv.getSpecialInventory(target, true));
-        } catch (Exception | NoSuchMethodError | NoClassDefFoundError e) {
-            if (!errorLogged) {
-                mineSkyVanish.logException(e);
-                errorLogged = true;
+            Method getSpecialInv = plugin.getClass().getMethod("getSpecialInventory", Player.class, boolean.class);
+            Object specialInv = getSpecialInv.invoke(plugin, target, true);
+            for (Method m : plugin.getClass().getMethods()) {
+                if (m.getName().equals("openInventory") && m.getParameterCount() == 2 && m.getParameterTypes()[0] == Player.class) {
+                    m.invoke(plugin, vanished, specialInv);
+                    return true;
+                }
             }
             return false;
+        } catch (Exception e) {
+            logError(e);
+            return false;
         }
-        return true;
+    }
+
+    private void logError(Throwable t) {
+        if (!errorLogged) {
+            mineSkyVanish.logException(t);
+            errorLogged = true;
+        }
     }
 }

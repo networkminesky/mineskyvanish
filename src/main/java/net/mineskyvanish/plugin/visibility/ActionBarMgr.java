@@ -1,95 +1,92 @@
 package net.mineskyvanish.plugin.visibility;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.events.PacketContainer;
-import com.comphenix.protocol.wrappers.EnumWrappers;
-import com.comphenix.protocol.wrappers.WrappedChatComponent;
-import io.papermc.paper.threadedregions.scheduler.ScheduledTask; // Import da task do Folia
+import net.mineskyvanish.plugin.MineSkyVanish;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import net.md_5.bungee.api.ChatMessageType;
 import net.md_5.bungee.api.chat.TextComponent;
-import net.mineskyvanish.plugin.MineSkyVanish;
 import org.bukkit.Bukkit;
-import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Action bar de vanish, Folia-safe.
+ *
+ * <p>Uma task por jogador no {@code EntityScheduler} da propria entidade. Nenhuma task
+ * assincrona toca em {@link Player}; {@link #stopTask()} apenas cancela, nunca agenda.</p>
+ */
 public class ActionBarMgr {
 
+    /** 40 ticks = 2s (mesmo intervalo do comportamento antigo de 2000ms). */
+    private static final long PERIOD_TICKS = 40L;
+
     private final MineSkyVanish plugin;
-    private final List<Player> actionBars = new CopyOnWriteArrayList<>();
-    private ScheduledTask task;
+    private final Map<UUID, ScheduledTask> tasks = new ConcurrentHashMap<>();
 
     public ActionBarMgr(MineSkyVanish plugin) {
         this.plugin = plugin;
-        startTask();
     }
 
-    private void startTask() {
-        this.task = Bukkit.getAsyncScheduler().runAtFixedRate(plugin, scheduledTask -> {
-
-            for (Player p : actionBars) {
-                if (p == null || !p.isOnline()) {
-                    actionBars.remove(p);
-                    continue;
-                }
-
-                try {
-                    sendActionBar(p, plugin.replacePlaceholders(plugin.getMessage("ActionBarMessage"), p));
-                } catch (Exception | NoSuchMethodError | NoClassDefFoundError e) {
-                    scheduledTask.cancel(); // Cancela a Task nativa do Folia
-                    plugin.logException(e);
-                    plugin.getLogger().warning("IMPORTANT: Please make sure that you are using the latest " +
-                            "dev-build of ProtocolLib and that your server is up-to-date! This error likely " +
-                            "happened inside of ProtocolLib code which is out of MineSkyVanish's control. It's part " +
-                            "of an optional feature module and can be removed safely by disabling " +
-                            "DisplayActionBar in the config file. Please report this " +
-                            "error if you can reproduce it on an up-to-date server with only latest " +
-                            "ProtocolLib and latest MSV installed.");
-                }
+    public void addActionBar(Player player) {
+        if (player == null) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        if (tasks.containsKey(uuid)) {
+            return;
+        }
+        ScheduledTask task = player.getScheduler().runAtFixedRate(plugin, scheduled -> {
+            Player online = Bukkit.getPlayer(uuid);
+            if (online == null || !online.isOnline()
+                    || !plugin.getSettings().getBoolean("MessageOptions.DisplayActionBar")) {
+                scheduled.cancel();
+                tasks.remove(uuid, scheduled);
+                return;
             }
-
-        }, 50, 2000, TimeUnit.MILLISECONDS);
-    }
-
-    private void sendActionBar(Player p, String bar) {
-        try {
-            Class.forName("net.md_5.bungee.api.chat.ComponentBuilder");
-            p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(bar));
-        } catch (ClassNotFoundException | NoSuchMethodError | NoClassDefFoundError er) {
-            String json = "{\"text\": \"" + ChatColor.translateAlternateColorCodes('&', bar) + "\"}";
-            WrappedChatComponent msg = WrappedChatComponent.fromJson(json);
-            PacketContainer chatMsg = new PacketContainer(PacketType.Play.Server.CHAT);
-            chatMsg.getChatComponents().write(0, msg);
-            if (plugin.getVersionUtil().isOneDotXOrHigher(12))
-                try {
-                    chatMsg.getChatTypes().write(0, EnumWrappers.ChatType.GAME_INFO);
-                } catch (NoSuchMethodError e) {
-                    p.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText
-                            ("MineSkyVanish: Please update ProtocolLib"));
-                }
-            else
-                chatMsg.getBytes().write(0, (byte) 2);
-            ProtocolLibrary.getProtocolManager().sendServerPacket(p, chatMsg);
+            try {
+                sendActionBar(online, plugin.replacePlaceholders(plugin.getMessage("ActionBarMessage"), online));
+            } catch (Exception e) {
+                plugin.logException(e);
+            }
+        }, (Runnable) () -> tasks.remove(uuid), 1L, PERIOD_TICKS);
+        if (task == null) {
+            return;
+        }
+        ScheduledTask previous = tasks.putIfAbsent(uuid, task);
+        if (previous != null) {
+            task.cancel();
         }
     }
 
-    public void addActionBar(Player p) {
-        if (!actionBars.contains(p)) {
-            actionBars.add(p);
+    public void removeActionBar(Player player) {
+        if (player == null) {
+            return;
         }
+        cancel(tasks.remove(player.getUniqueId()));
     }
 
-    public void removeActionBar(Player p) {
-        actionBars.remove(p);
-    }
-
+    /** Cancela todas as tasks. Seguro durante shutdown: nao agenda nada. */
     public void stopTask() {
-        if (this.task != null) {
-            this.task.cancel();
+        for (ScheduledTask task : tasks.values()) {
+            cancel(task);
         }
+        tasks.clear();
+    }
+
+    private void cancel(ScheduledTask task) {
+        if (task == null) {
+            return;
+        }
+        try {
+            task.cancel();
+        } catch (Throwable ignored) {
+            // task ja finalizada/retired
+        }
+    }
+
+    private void sendActionBar(Player player, String bar) {
+        player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText(bar));
     }
 }

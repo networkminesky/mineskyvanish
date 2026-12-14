@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 
 public class PlaceholderConverter {
 
+    private static final Pattern HEX_COLOR = Pattern.compile("\\{?&?#[a-fA-F0-9]{6}\\}?");
+
     private final MineSkyVanish plugin;
 
     public PlaceholderConverter(MineSkyVanish plugin) {
@@ -145,13 +147,12 @@ public class PlaceholderConverter {
         }
         // convert color codes (Hex support)
         if (plugin.getVersionUtil().isOneDotXOrHigher(16)) {
-            Pattern pattern = Pattern.compile("\\{?&?#[a-fA-F0-9]{6}\\}?");
-            Matcher matcher = pattern.matcher(msg);
+            Matcher matcher = HEX_COLOR.matcher(msg);
 
             while (matcher.find()) {
                 String color = msg.substring(matcher.start(), matcher.end());
                 msg = msg.replace(color, net.md_5.bungee.api.ChatColor.of(color.replace("&", "").replace("{", "").replace("}", "")) + "");
-                matcher = pattern.matcher(msg);
+                matcher = HEX_COLOR.matcher(msg);
             }
         }
         msg = ChatColor.translateAlternateColorCodes('&', msg);
